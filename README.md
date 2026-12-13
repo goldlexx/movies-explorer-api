@@ -1,61 +1,106 @@
 <div align="center">
 
-# 🎞️ Movies Explorer API
+# Movies Explorer API
 
-**REST API личных коллекций. Учётные записи и выбранные фильмы хранятся в Cloudflare D1.**
+**REST API личных коллекций фильмов на Cloudflare Workers и Cloudflare D1.**
 
-![Workers](https://img.shields.io/badge/Workers-A54809) ![D1](https://img.shields.io/badge/D1-9B4F13) ![JavaScript](https://img.shields.io/badge/JavaScript-806900)
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
+![D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?logo=javascript&logoColor=black)
 
-[Приложение](https://goldlexx.github.io/movies-explorer-frontend/) · [Клиент](https://github.com/goldlexx/movies-explorer-frontend) · [Маршруты](#маршруты)
+[Открыть приложение](https://goldlexx.github.io/movies-explorer-frontend/) · [Frontend](https://github.com/goldlexx/movies-explorer-frontend)
 
 </div>
 
-Клиент поставляет демонстрационный каталог самостоятельно. Этот сервис отвечает за регистрацию, выдачу JWT, профиль и список сохранённых фильмов каждого пользователя. Базовый адрес опубликованного API — `https://movies-explorer-api.rustik-yuldashev.workers.dev`.
+## О проекте
 
-```mermaid
-flowchart LR
-    UI[Movies Explorer] -->|JSON и Bearer JWT| W[Cloudflare Worker]
-    W -->|Параметризованный SQL| D[(D1: users и movies)]
-```
+Movies Explorer API обслуживает учётные записи и персональные коллекции фильмов. Каталог демонстрационных фильмов поставляется frontend-приложением отдельно; сервер отвечает за регистрацию, вход, профиль пользователя и сохранённые записи.
 
-## Маршруты
+API развёрнут как Cloudflare Worker, а данные хранятся в D1. Пароли хешируются с PBKDF2 через Web Crypto, JWT подписывается алгоритмом HS256.
 
-| Метод и путь | Назначение |
-| --- | --- |
-| `POST /signup` | Создать пользователя по имени, email и паролю |
-| `POST /signin` | Войти по email и паролю, получить объект с полем `token` |
-| `GET /users/me`, `PATCH /users/me` | Прочитать или изменить имя и email текущего пользователя |
-| `GET /movies`, `POST /movies` | Прочитать личный список или добавить фильм |
-| `DELETE /movies/:_id` | Удалить свою запись по её идентификатору в D1 |
+## Возможности
 
-После входа клиент передаёт `Authorization: Bearer <JWT>`. Поле `movieId` связывает запись с фильмом каталога, а `_id` идентифицирует сохранённую запись. Пользователь определяется по подписи JWT. Владелец фильма задаётся сервером.
+- Регистрация пользователя и вход по email/паролю.
+- Выдача и проверка Bearer JWT.
+- Получение и изменение профиля.
+- Просмотр списка сохранённых фильмов.
+- Добавление фильма в личную коллекцию.
+- Удаление собственной записи.
+- Проверка входных данных и владельца записи.
+- SQL-миграции схемы базы данных.
 
-**Пример чтения своего списка в локальном окружении** (shell с переменной `TOKEN`, содержащей JWT тестовой учётной записи)
+## REST API
+
+Базовый адрес production API:
+
+`https://movies-explorer-api.rustik-yuldashev.workers.dev`
+
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `POST` | `/signup` | Создать пользователя |
+| `POST` | `/signin` | Войти и получить JWT |
+| `GET` | `/users/me` | Получить текущий профиль |
+| `PATCH` | `/users/me` | Изменить имя и email |
+| `GET` | `/movies` | Получить сохранённые фильмы |
+| `POST` | `/movies` | Добавить фильм в коллекцию |
+| `DELETE` | `/movies/:_id` | Удалить запись из коллекции |
+
+Для защищённых маршрутов передавайте `Authorization: Bearer <JWT>`.
+
+Пример запроса к локальному Worker:
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8787/movies
 ```
 
-До первого сохранения корректный ответ — `200 OK` и JSON-массив `[]`. Без авторизации тот же маршрут возвращает `401` с полем `message`.
+## Архитектура и данные
 
-## Хранение и доступ
+- [`app.js`](app.js) — обработка запросов и маршрутизация.
+- [`migrations/`](migrations/) — SQL-миграции таблиц пользователей и фильмов.
+- [`wrangler.jsonc`](wrangler.jsonc) — конфигурация Worker и binding D1.
+- [`.dev.vars.example`](.dev.vars.example) — пример локального секрета.
 
-| Технология | Что делает в проекте |
-| --- | --- |
-| Cloudflare Workers | Маршрутизация и JSON-ответы в [app.js](app.js) |
-| D1 и SQL | Таблицы пользователей и фильмов, уникальный email без учёта регистра, внешний ключ владельца |
-| Web Crypto | PBKDF2 с индивидуальной солью для паролей, HS256 для подписи JWT |
-| CORS | Браузерный доступ к API с https://goldlexx.github.io |
+Поле `movieId` связывает запись с фильмом в клиентском каталоге, а `_id` идентифицирует сохранённую запись в базе. Фотографии и постеры не загружаются в API.
 
 ## Локальная разработка
 
-Установите зависимости командой `npm ci`. Создайте `.dev.vars` по [примеру](.dev.vars.example) и задайте `JWT_SECRET` длиной не менее 32 символов для своего локального окружения. Binding `DB` описан в [wrangler.jsonc](wrangler.jsonc).
+Требуется Node.js и npm.
+
+```sh
+npm ci
+```
+
+Создайте локальный файл `.dev.vars` на основе [`.dev.vars.example`](.dev.vars.example) и задайте `JWT_SECRET` длиной не менее 32 символов. Затем примените миграции и запустите Wrangler:
 
 ```sh
 npm run db:migrate:local
 npm run dev
 ```
 
-Wrangler применяет [миграции](migrations/) к локальной D1. Для ручной проверки используйте адрес, выведенный Wrangler, создайте тестовую учётную запись, выполните вход и запросите личный список. В проекте нет отдельного скрипта `npm test`. Секрет опубликованного сервиса хранится в Cloudflare.
+Для production-окружения секрет задаётся через Cloudflare/Wrangler secret management. Не коммитьте `.dev.vars`, JWT или ключи.
 
-В манифесте проекта указана лицензия ISC. [package.json](package.json)
+## Миграции и публикация
+
+Локальные миграции:
+
+```sh
+npm run db:migrate:local
+```
+
+Миграции production-базы:
+
+```sh
+npm run db:migrate:remote
+```
+
+Публикация Worker:
+
+```sh
+npm run deploy
+```
+
+Перед применением удалённых миграций убедитесь, что выбран правильный Cloudflare account и production database.
+
+## Ограничения
+
+В проекте нет отдельного скрипта `npm test`. Проверка API выполняется локальными запросами к Worker и отдельными сценариями клиента. Секреты и реальные пользовательские данные не должны попадать в Git.
